@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Catur 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f1eee6;--fg:#222;--card:#fff;--ac:#2f6f4f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#eee;--card:#23262b;--ac:#5fc08c}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#eee;--card:#23262b;--ac:#5fc08c}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+.r{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
+select,button,input{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid #8884;background:var(--card);color:var(--fg)}
+button.on{background:var(--ac);color:#fff}
+#cv{flex:1;min-height:0;touch-action:none}#cv canvas{display:block}
+#st{padding:2px 10px;font-weight:600}
+#chat{margin:6px;padding:10px 12px;border-radius:14px;background:var(--card);min-height:22px}
+#menu{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:10px;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 16px;overflow:auto;z-index:9}#menu h2{margin:4px}#bl{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;max-width:460px}#bl button{text-align:left}#mc{background:var(--ac);color:#fff;width:100%;max-width:460px}
+</style></head><body>
+<div class="r"><button id="mn">☰ Menu</button><select id="bs"></select><button id="sd">Main: Putih</button><button id="nw">Baru</button></div>
+<div class="r"><button id="gd">🔒 Guide</button><button id="au">▶ Auto</button><input id="cd" placeholder="Kode" size="8" style="display:none"></div>
+<div id="cv"></div><div id="st"></div><div id="chat"></div>
+<div id="menu"><h2>♟️ Catur 3D</h2><div>Pilih lawan</div><div id="bl"></div><div class="r"><button id="ms">Main: Putih</button><button id="mg">💡 Guide (kode)</button></div><button id="mc">▶ Main Sekarang</button></div>
+<script src="three.min.js"></script>
+<script src="chess.min.js"></script>
+<script>
+const CODE="CATURPRO"; // ganti kode unlock di sini
+const V={p:1,n:3,b:3,r:5,q:9,k:0};
+// nama, emoji, depth, ms, peluang salah, nada, pembukaan khas, jeda
+const BOTS=[
+["Magnus Carlsen","🧠",4,2000,.01,"pro","Nf3,e5,c4",700],["Hikaru Nakamura","⚡",3,900,.04,"hika","e4,e5,b3",200],
+["GothamChess","🎬",3,1200,.1,"goth","e4,e5,Qh5",600],["Witty Alien","👽",3,1000,.15,"alien","b4,e5,g4",600],
+["Mittens","🐱",1,300,.5,"cat","a4,a5",600],["Martin","🙂",2,700,.25,"martin","e4,e5,d4",600],
+["Stockfish","🤖",4,3000,0,"mach","d4,Nf6,c4",400],["Bobby Fischer","♟️",4,2500,.02,"fisch","e4,c5,Nf3",900],
+["The Turk","🎩",3,1500,.05,"turk","e4,e5,d4",1200],
+["Newbie","🐣",1,300,.35,"newb","e4,e5",600],["Expert","🎓",4,2000,.03,"exp","",600],
+["Impossible","💀",4,3000,0,"imp","",500],["Troller","😈",2,500,.25,"troll","f3,e5,g4",500],
+["Normal","🙂",2,600,.12,"norm","",600],["Abnormal","🌀",2,500,.3,"abn","h4,a5",400],
+["Baby","👶",1,200,.7,"baby","",800],["Your grandpa when you’re 6 years old","👴",2,800,.2,"gp","d4,d5",1500],
+["Your friend","🤝",2,700,.15,"fr","",700],["Slow","🐢",3,2500,.05,"slow","",3500],["Discipline","🥋",4,2500,0,"disc","d4,d5,c4",800]];
+const T={ // [gerakan, tangkap, skak]
+pro:["Interesting choice.;Solid. I have to think.;Hm, not what I expected.","What a great sacrifice!;A trade. Fine.","Check... I see it."],
+hika:["Chat, did you see that?;Okay okay, fast.;Lol.","Bro just took it. Fine.","Check? Premove incoming."],
+goth:["Oh my god, what is that?!;That’s a brilliant move!... or is it?;Hello everybody, I’m GothamChess.","Hanging piece! Hanging piece!","Check! Chat, check!"],
+alien:["Zorp. Human logic is cute.;Beep. I calculate fun.;Your pawns look tasty.","You took my piece. Rude, earthling.","Check! Take me to your king."],
+cat:["Meow.;Mrrp?;*walks on the board*","*knocks the piece off the board*","Hiss!"],
+martin:["Hmm, nice one!;Oh, I didn’t see that.;Good game so far.","Ouch, my piece!","Oh no, my king!"],
+mach:["Evaluation: +0.3.;Calculating... done.;Depth 40 reached.","Material imbalance noted.","Check. Forced line detected."],
+fisch:["The best move is always e4.;Chess is war on a board.;You’ll need more than that.","Tactics, my friend.","Check. Defend yourself."],
+turk:["*gears whirring*;*the mechanical arm moves*;Click... clack...","*the turban nods slowly*","*clank* Check."],
+newb:["You’re so good, man!;Wow, how do you do that?;I only know how the horse moves.","Wait, you can do that?!","Oh no, am I in danger?"],
+exp:["Accurate.;Textbook play.;Respect.","Fair trade.","Check, calculated."],
+imp:["You can’t win.;Resistance is futile.;I see 20 moves ahead.","Your piece was never safe.","Check. It’s over."],
+troll:["Nice move! Oops, it wasn’t.;Trust me, I’m a pro. 🤡;Did you hear the news? I don’t know either.","Haha, thanks for the free piece!","CHECK! (maybe)"],
+norm:["Good move.;Okay, my turn.;Hmm.","You got my piece.","That’s a check."],
+abn:["BLORP!;The knights told me to do this.;Is the board tilting or is it me?","Pieces are just opinions!","Check?? Check!! Chaaack!"],
+baby:["Goo goo!;Pretty horsey!;Ba-ba!","Me sad. Piece gone.","Waaah!"],
+gp:["Back in my day we had no clocks.;Come here, let me teach you, kiddo.;Hmm, where did I put my glasses?","Ho ho, you got me!","Check? Oh, I forgot to say it first."],
+fr:["Nice one bro!;Lol, I didn’t see that coming.;Don’t be so serious, it’s just a game.","Hey! That was my favorite piece!","Check! Gotcha, bro."],
+slow:["Hmmmm...;Let me think...;Wait, I’m still thinking.","Zzz... huh? You took my piece?","Che... eck..."],
+disc:["Stay focused.;Discipline over talent.;Every move has a purpose.","Sacrifice must serve a plan.","Check. Stay calm."]};
+let G=new Chess(),me="w",bot=BOTS[0],busy=false,guide=false,auto=false,unl=false,sel=null,ang=0,phi=.95,tm=0;
+try{unl=localStorage.getItem("cu")=="1"}catch(e){}
+const $=i=>document.getElementById(i);
+BOTS.forEach((b,i)=>{const o=document.createElement("option");o.value=i;o.textContent=b[1]+" "+b[0];$("bs").appendChild(o)});
+// ---------- engine ----------
+function ev(g){let s=0;const b=g.board();for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(!p)continue;let v=V[p.type]*100;
+if(p.type=="p")v+=(p.color=="w"?6-r:r-1)*6+(3.5-Math.abs(3.5-f))*2;else if(p.type!="k"&&p.type!="q")v+=(7-Math.abs(2*f-7)-Math.abs(2*r-7))*3;
+s+=p.color=="w"?v:-v}return s}
+function sc(m){return(m.captured?10*V[m.captured]-V[m.piece]:0)+(m.promotion?8:0)}
+let dl=0,nd=0;
+function ab(g,d,a,b){if(++nd%150==0&&Date.now()>dl)throw 0;
+if(g.in_checkmate())return -99999-d;if(g.in_draw())return 0;
+if(d==0){const e=ev(g);return g.turn()=="w"?e:-e}
+const ms=g.moves({verbose:true}).sort((x,y)=>sc(y)-sc(x));
+for(const m of ms){g.move(m);const s=-ab(g,d-1,-b,-a);g.undo();if(s>=b)return b;if(s>a)a=s}return a}
+function pick(g,depth,ms){const c=new Chess(g.fen());dl=Date.now()+ms;nd=0;
+let root=c.moves({verbose:true}).sort((x,y)=>sc(y)-sc(x)),best=root[0];
+for(let d=1;d<=depth;d++){let bm=null,ba=-1e9;
+try{for(const m of root){c.move(m);const s=-ab(c,d-1,-1e9,-ba);c.undo();if(s>ba){ba=s;bm=m}}}
+catch(e){break}
+best=bm;root=[bm].concat(root.filter(x=>x!=bm));if(ba>90000)break}
+return best}
+let sfCb=null;window.sfOut=l=>{if(sfCb&&l.startsWith("bestmove")){const c=sfCb;sfCb=null;c(l.split(" ")[1])}};
+function best(g,d,ms,cb){if(!window.SF)return cb(pick(g,d,ms));
+const f=u=>{if(f.done)return;f.done=1;cb(g.moves({verbose:true}).find(m=>m.from+m.to+(m.promotion||"")==u)||pick(g,d,ms))};
+sfCb=f;SF.send("setoption name Skill Level value "+[0,6,13,20][d-1]);SF.send("position fen "+g.fen());SF.send("go movetime "+ms);
+setTimeout(()=>{if(sfCb===f){sfCb=null;f(null)}},ms+5000)}
+// ---------- 3D ----------
+const cv=$("cv"),R=new THREE.WebGLRenderer({antialias:true,alpha:true}),sc3=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,.1,100);
+cv.appendChild(R.domElement);R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+sc3.add(new THREE.AmbientLight(0xffffff,.65));const dlt=new THREE.DirectionalLight(0xffffff,.8);dlt.position.set(4,10,6);dlt.castShadow=true;dlt.shadow.mapSize.set(1024,1024);Object.assign(dlt.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});dlt.shadow.bias=-.0008;sc3.add(dlt);
+const TL=new THREE.Group(),PC=new THREE.Group(),FS=new THREE.Group(),FH=new THREE.Group();sc3.add(TL,PC,FS,FH);
+const files="abcdefgh",sp=s=>[files.indexOf(s[0])-3.5,(8-+s[1])-3.5];
+{const base=new THREE.Mesh(new THREE.BoxGeometry(8.8,.3,8.8),new THREE.MeshStandardMaterial({color:0x5b3a22}));base.position.y=-.1;base.receiveShadow=true;sc3.add(base);
+for(let f=0;f<8;f++)for(let r=1;r<=8;r++){const t=new THREE.Mesh(new THREE.BoxGeometry(1,.2,1),new THREE.MeshStandardMaterial({color:(f+r)%2?0xeedfc0:0x7a5a3c}));
+const s=files[f]+r;t.userData.sq=s;t.receiveShadow=true;const[x,z]=sp(s);t.position.set(x,0,z);TL.add(t)}}
+function mk(t,c){const g=new THREE.Group(),m=new THREE.MeshStandardMaterial({color:c=="w"?0xf4ecd8:0x2a2a30,roughness:.45});
+const add=(geo,y)=>{const o=new THREE.Mesh(geo,m);o.position.y=y;g.add(o);return o},cy=(a,b,h,y)=>add(new THREE.CylinderGeometry(a,b,h,16),y),sph=(r,y)=>add(new THREE.SphereGeometry(r,16,12),y);
+cy(.36,.4,.12,.06);
+if(t=="p"){cy(.12,.26,.45,.35);sph(.18,.68)}
+else if(t=="r"){cy(.27,.32,.6,.4);cy(.36,.33,.16,.75)}
+else if(t=="n"){cy(.2,.3,.5,.35);const h=add(new THREE.BoxGeometry(.28,.6,.5),.75);h.rotation.x=.4;add(new THREE.BoxGeometry(.24,.2,.3),.95).position.z=.22}
+else if(t=="b"){cy(.06,.28,.8,.45);sph(.17,.95);sph(.06,1.15)}
+else if(t=="q"){cy(.14,.32,1,.55);cy(.32,.3,.08,1.02);sph(.17,1.2)}
+else{cy(.14,.32,1,.55);cy(.3,.3,.08,1.02);add(new THREE.BoxGeometry(.1,.38,.1),1.3);add(new THREE.BoxGeometry(.3,.1,.1),1.32)}
+g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
+function draw(){R.render(sc3,cam)}
+function setCam(){const a=cv.clientWidth/Math.max(1,cv.clientHeight),D=Math.max(10,9.5/a);
+cam.aspect=a;cam.position.set(D*Math.cos(phi)*Math.sin(ang),D*Math.sin(phi),D*Math.cos(phi)*Math.cos(ang));cam.lookAt(0,0,0);cam.updateProjectionMatrix();draw()}
+new ResizeObserver(()=>{R.setSize(cv.clientWidth,cv.clientHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));setCam()}).observe(cv);
+function sync(){while(PC.children.length)PC.remove(PC.children[0]);const b=G.board();
+for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(!p)continue;const o=mk(p.type,p.color),s=files[f]+(8-r);o.userData.sq=s;const[x,z]=sp(s);o.position.set(x,.1,z);
+if(p.type=="n")o.rotation.y=p.color=="w"?0:Math.PI;PC.add(o)}draw()}
+function clr(g){while(g.children.length)g.remove(g.children[0])}
+function hl(g,s,col,shape){const m=new THREE.Mesh(shape?new THREE.CircleGeometry(.16,16):new THREE.PlaneGeometry(.96,.96),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.6,depthTest:false}));
+m.rotation.x=-Math.PI/2;const[x,z]=sp(s);m.position.set(x,.12,z);m.renderOrder=5;g.add(m)}
+function arrow(a,b){clr(FH);hl(FH,a,0xffd000);hl(FH,b,0xffd000);const[x1,z1]=sp(a),[x2,z2]=sp(b),L=Math.hypot(x2-x1,z2-z1),g=new THREE.Group(),mt=new THREE.MeshBasicMaterial({color:0xff8a00,depthTest:false});
+const s=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,L-.4,10),mt),c=new THREE.Mesh(new THREE.ConeGeometry(.22,.4,12),mt);
+s.rotation.x=c.rotation.x=Math.PI/2;s.position.z=(L-.4)/2;c.position.z=L-.2;s.renderOrder=c.renderOrder=9;g.add(s,c);g.position.set(x1,.5,z1);g.lookAt(x2,.5,z2);FH.add(g);draw()}
+// ---------- input ----------
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let dn=null,moved=0;
+cv.addEventListener("pointerdown",e=>{dn=[e.clientX,e.clientY];moved=0});
+cv.addEventListener("pointermove",e=>{if(!dn)return;const dx=e.clientX-dn[0],dy=e.clientY-dn[1];moved+=Math.abs(dx)+Math.abs(dy);
+if(moved>8){ang-=dx*.01;phi=Math.min(1.4,Math.max(.35,phi+dy*.006));setCam()}dn=[e.clientX,e.clientY]});
+cv.addEventListener("pointerup",e=>{const was=moved;dn=null;if(was>8)return;const r=cv.getBoundingClientRect();
+pt.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pt,cam);
+const h=ray.intersectObjects([PC,TL],true)[0];if(!h)return;let o=h.object;while(o&&!o.userData.sq)o=o.parent;if(o)tap(o.userData.sq)});
+function tap(s){if(busy||G.turn()!=me||G.game_over())return;
+if(sel&&G.moves({square:sel,verbose:true}).some(x=>x.to==s)){G.move({from:sel,to:s,promotion:"q"});sel=null;after("m");return}
+const p=G.get(s);clr(FS);sel=null;if(p&&p.color==me){sel=s;hl(FS,s,0x35c46a);G.moves({square:s,verbose:true}).forEach(m=>hl(FS,m.to,0x35c46a,1))}draw()}
+// ---------- game flow ----------
+function say(k){const p=T[bot[5]];if(!p)return;if(k=="m"&&Math.random()>.55)return;
+const a=p[k=="c"?1:k=="k"?2:0].split(";");$("chat").textContent=bot[1]+" "+bot[0].split(" ")[0]+": "+a[Math.random()*a.length|0]}
+function stat(){$("st").textContent=G.game_over()?(G.in_checkmate()?(G.turn()==me?"Skakmat, kamu kalah.":"Skakmat, kamu menang!"):"Seri."):(G.turn()==me?"Giliranmu"+(G.in_check()?" (skak!)":""):bot[0]+" berpikir...")}
+function after(by){clr(FS);clr(FH);sync();stat();if(G.game_over())return;
+if(by=="m"){const h=G.history({verbose:true}).pop();say(/[+#]/.test(h.san)?"k":h.captured?"c":"m");botMove()}else if(guide)hint()}
+function botMove(){busy=true;stat();clearTimeout(tm);tm=setTimeout(()=>{let m=null;
+if(G.history().length<5&&bot[6]&&Math.random()<.85){const l=G.moves(),s=bot[6].split(",").find(x=>l.includes(x));if(s)m=G.moves({verbose:true}).find(x=>x.san==s)}
+const fin=m=>{G.move({from:m.from,to:m.to,promotion:"q"});busy=false;after("b")};
+if(m)fin(m);else if(Math.random()<bot[4]){const l=G.moves({verbose:true});fin(l[Math.random()*l.length|0])}else best(G,bot[2],bot[3],fin)},bot[7])}
+function hint(){if(!guide||!unl||G.turn()!=me||G.game_over())return;$("st").textContent="Guide menghitung...";
+setTimeout(()=>{if(G.turn()!=me)return;best(G,4,3500,m=>{if(!m)return;arrow(m.from,m.to);$("st").textContent="Guide: "+m.san;
+if(auto)setTimeout(()=>{if(auto&&guide&&G.turn()==me&&!busy&&!G.game_over()){G.move({from:m.from,to:m.to,promotion:"q"});after("m")}},1100)})},40)}
+function newGame(){clearTimeout(tm);G=new Chess();busy=false;sel=null;ang=me=="w"?0:Math.PI;$("chat").textContent=bot[1]+" "+bot[0]+" siap bermain.";after("n");setCam();if(me=="b")botMove()}
+$("bs").onchange=e=>{bot=BOTS[e.target.value];newGame()};
+$("nw").onclick=newGame;
+$("sd").onclick=()=>{me=me=="w"?"b":"w";$("sd").textContent="Main: "+(me=="w"?"Putih":"Hitam");newGame()};
+function ui(){$("gd").textContent=(unl?"💡":"🔒")+" Guide";$("gd").className=guide?"on":"";$("au").className=auto?"on":"";$("au").style.display=guide?"":"none"}
+$("gd").onclick=()=>{if(!unl){$("cd").style.display="";$("cd").focus();return}guide=!guide;if(!guide){auto=false;clr(FH);draw()}ui();hint()};
+$("cd").oninput=e=>{if(e.target.value.trim().toUpperCase()==CODE){unl=true;try{localStorage.setItem("cu","1")}catch(x){}e.target.style.display="none";e.target.value="";guide=true;ui();hint()}};
+$("au").onclick=()=>{auto=!auto;ui();hint()};
+const mn=$("menu");BOTS.forEach((b,i)=>{const x=document.createElement("button");x.textContent=b[1]+" "+b[0];x.onclick=()=>{bot=b;$("bs").value=i;mn.style.display="none";newGame()};$("bl").appendChild(x)});
+$("mn").onclick=()=>mn.style.display="flex";$("mc").onclick=()=>mn.style.display="none";
+$("ms").onclick=()=>{$("sd").click();$("ms").textContent=$("sd").textContent};
+$("mg").onclick=()=>{mn.style.display="none";$("gd").click()};
+if(window.SF){SF.send("uci");SF.send("isready")}
+ui();newGame();
+</script></body></html>
